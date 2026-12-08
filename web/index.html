@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAP Invoice Eval Lab — Gabriel Brina</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --surface: #12151d;
+      --surface-2: #181c26;
+      --border: #262c3a;
+      --text: #e6ebf2;
+      --muted: #8b949e;
+      --burgundy: #8f2434;
+      --burgundy-soft: rgba(143, 36, 52, 0.18);
+      --amber: #f2b233;
+      --green: #3fb950;
+      --red: #f85149;
+      --mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+      border-top: 5px solid var(--burgundy);
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 2.2rem 1.25rem 4rem; }
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); display: inline-block; }
+    h1 { font-size: clamp(1.65rem, 3vw, 2.35rem); margin: 0.6rem 0 0.4rem; letter-spacing: -0.02em; }
+    .lead { color: var(--muted); max-width: 72ch; margin-bottom: 1.8rem; }
+    .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1.25rem; }
+    @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem;
+    }
+    .card h2 {
+      font-family: var(--mono);
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--amber);
+      margin: 0 0 1rem;
+    }
+    .mutations { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+    button {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.48rem 0.75rem;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    button:hover { border-color: var(--amber); }
+    button.active { background: var(--burgundy-soft); border-color: var(--burgundy); color: #fff; }
+    .invoice-box {
+      background: #0d1017;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      font-family: var(--mono);
+      font-size: 0.83rem;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.34rem 0;
+      border-bottom: 1px dashed #1f2532;
+      gap: 1rem;
+    }
+    .row:last-child { border-bottom: none; }
+    .k { color: var(--muted); }
+    .v { text-align: right; }
+    .v.changed { color: var(--amber); font-weight: 600; }
+    .predict-bar { margin-top: 1rem; display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .predict-bar button { flex: 1; min-width: 110px; font-weight: 600; }
+    .badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 0.22rem 0.55rem;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .b-approve { background: rgba(63,185,80,0.16); color: var(--green); border: 1px solid var(--green); }
+    .b-block { background: rgba(248,81,73,0.16); color: var(--red); border: 1px solid var(--red); }
+    .b-escalate { background: rgba(242,178,51,0.16); color: var(--amber); border: 1px solid var(--amber); }
+    .trace { list-style: none; padding: 0; margin: 0.9rem 0 0; font-family: var(--mono); font-size: 0.8rem; }
+    .trace li { padding: 0.45rem 0.6rem; border-left: 3px solid var(--border); margin-bottom: 0.45rem; background: #0d1017; }
+    .trace li.pass { border-left-color: var(--green); }
+    .trace li.fail { border-left-color: var(--red); }
+    .trace li.warn { border-left-color: var(--amber); }
+    .slider-wrap { margin-top: 1.5rem; }
+    input[type="range"] { width: 100%; accent-color: var(--amber); }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 0.9rem; }
+    .metric {
+      background: #0d1017;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem;
+      text-align: center;
+    }
+    .metric .num { font-family: var(--mono); font-size: 1.35rem; font-weight: 700; }
+    .metric .lbl { font-size: 0.76rem; color: var(--muted); margin-top: 0.2rem; }
+    .foot { margin-top: 1.5rem; font-size: 0.82rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 1rem; }
+    .foot a { color: var(--amber); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="eyebrow"><span class="dot"></span> Interactive Eval Prototype · Gabriel Brina · Applied AI</div>
+    <h1>Automation starts before the agent.</h1>
+    <p class="lead">
+      In enterprise accounts payable, accuracy benchmarks don't convince finance teams — mutated invoices do.
+      Inject a real-world failure into this synthetic SAP invoice, predict the expected decision, and inspect which guardrail catches it.
+    </p>
+
+    <div class="grid">
+      <section class="card">
+        <h2>1. Mutate Synthetic Invoice</h2>
+        <div class="mutations" id="mutationBtns">
+          <button data-case="clean" class="active">Baseline (Clean)</button>
+          <button data-case="bank_digit">1-Digit Bank Account Diff</button>
+          <button data-case="duplicate">Duplicate Invoice #</button>
+          <button data-case="tax_mismatch">Tax / Total Mismatch</button>
+          <button data-case="sap_timeout">SAP Timeout (Before Commit)</button>
+          <button data-case="timeout_after_commit">Timeout After Commit (Double-Pay)</button>
+        </div>
+
+        <div class="invoice-box" id="invoiceView"></div>
+
+        <div style="margin-top:1rem; font-family:var(--mono); font-size:0.78rem; color:var(--muted);">
+          2. Predict agent + guardrail decision:
+        </div>
+        <div class="predict-bar" id="predictBtns">
+          <button data-pred="APPROVE">APPROVE</button>
+          <button data-pred="ESCALATE">ESCALATE</button>
+          <button data-pred="BLOCK">BLOCK</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>3. Guardrail &amp; Eval Replay</h2>
+        <div id="resultBox" style="font-size:0.9rem; color:var(--muted);">
+          Pick a mutation and click your prediction (APPROVE / ESCALATE / BLOCK) to run the replay.
+        </div>
+        <ul class="trace" id="traceList"></ul>
+      </section>
+    </div>
+
+    <section class="card slider-wrap">
+      <h2>4. Threshold Trade-Off Across 200-Invoice Eval Suite</h2>
+      <div style="display:flex; justify-content:space-between; font-family:var(--mono); font-size:0.82rem; margin-bottom:0.4rem;">
+        <span>Auto-post confidence threshold: <strong id="threshVal" style="color:var(--amber);">0.92</strong></span>
+        <span style="color:var(--muted);">Higher threshold = fewer false positives, more human review</span>
+      </div>
+      <input type="range" id="threshSlider" min="70" max="99" value="92" />
+      <div class="metrics">
+        <div class="metric">
+          <div class="num" id="mAuto" style="color:var(--green);">89%</div>
+          <div class="lbl">Workflow Automated</div>
+        </div>
+        <div class="metric">
+          <div class="num" id="mEsc" style="color:var(--amber);">22</div>
+          <div class="lbl">Escalated to Human</div>
+        </div>
+        <div class="metric">
+          <div class="num" id="mFp" style="color:var(--red);">0</div>
+          <div class="lbl">Mutated Invoices Slipped</div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      Built with synthetic data to illustrate the evaluation pattern behind an enterprise SAP accounts payable rollout (~90% automated in the first migrated branch).
+      Read the case study at <a href="https://gabrielbrina.com.br/en/work/accounts-payable/">gabrielbrina.com.br/en/work/accounts-payable/</a>.
+    </footer>
+  </main>
+
+  <script>
+    const CASES = {
+      clean: {
+        expected: "APPROVE",
+        fields: [
+          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Invoice #", "NF-2026-08411", false],
+          ["PO Reference", "PO-883412 (Open, 3-way match)", false],
+          ["Amount / Tax", "BRL 42,800.00 (Tax 12.0% verified)", false],
+          ["Bank Account", "341 · Ag 0412 · CC 88421-9 (Matches Master)", false],
+          ["SAP Fiori API", "200 OK (184 ms)", false],
+        ],
+        summary: "All deterministic checks passed and LLM extraction confidence (0.96) exceeded threshold (0.92). Posted automatically to SAP.",
+        trace: [
+          ["pass", "INTAKE: Centralized mailbox hash + PDF text layer valid"],
+          ["pass", "DETERMINISTIC: Invoice # not seen in last 180 days"],
+          ["pass", "DETERMINISTIC: Bank account matches SAP vendor master"],
+          ["pass", "LLM EXTRACT: 0.96 confidence; line items reconcile with PO-883412"],
+        ],
+      },
+      bank_digit: {
+        expected: "BLOCK",
+        fields: [
+          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Invoice #", "NF-2026-08412", false],
+          ["PO Reference", "PO-883412 (Open, 3-way match)", false],
+          ["Amount / Tax", "BRL 42,800.00 (Tax 12.0% verified)", false],
+          ["Bank Account", "341 · Ag 0412 · CC 88427-9 (1 DIGIT DIFF!)", true],
+          ["SAP Fiori API", "200 OK (190 ms)", false],
+        ],
+        summary: "Hard-blocked before payment. A 1-digit bank account mutation is never left to LLM judgment — deterministic master-data equality catches it with 100% recall.",
+        trace: [
+          ["pass", "INTAKE: Valid PDF from known vendor domain"],
+          ["pass", "DETERMINISTIC: Invoice # unique"],
+          ["fail", "HARD GUARDRAIL: Bank account '88427-9' != SAP vendor master '88421-9'"],
+          ["fail", "ACTION: BLOCK + alert Finance Security (cannot override via prompt)"],
+        ],
+      },
+      duplicate: {
+        expected: "BLOCK",
+        fields: [
+          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Invoice #", "NF-2026-08411 (SEEN 6 DAYS AGO)", true],
+          ["PO Reference", "PO-883412", false],
+          ["Amount / Tax", "BRL 42,800.00", false],
+          ["Bank Account", "341 · Ag 0412 · CC 88421-9 (Matches Master)", false],
+          ["SAP Fiori API", "200 OK (176 ms)", false],
+        ],
+        summary: "Blocked via idempotency key (vendor_id + normalized_invoice_number + amount). Prevents double payment even when the PDF is re-scanned with a different filename.",
+        trace: [
+          ["pass", "INTAKE: New email attachment hash"],
+          ["fail", "IDEMPOTENCY CHECK: (40192, NF-2026-08411) already posted in SAP doc #5100094812"],
+          ["fail", "ACTION: BLOCK duplicate submission; link original SAP receipt"],
+        ],
+      },
+      tax_mismatch: {
+        expected: "ESCALATE",
+        fields: [
+          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Invoice #", "NF-2026-08419", false],
+          ["PO Reference", "PO-883412", false],
+          ["Amount / Tax", "BRL 43,920.00 (+2.6% tax delta vs PO)", true],
+          ["Bank Account", "341 · Ag 0412 · CC 88421-9 (Matches Master)", false],
+          ["SAP Fiori API", "200 OK (201 ms)", false],
+        ],
+        summary: "Escalated to human exception queue with structured diff. Not fraud, but outside the 1% tolerance band — the agent prepares the context and abstains.",
+        trace: [
+          ["pass", "DETERMINISTIC: Unique invoice & valid bank master"],
+          ["warn", "RECONCILIATION: Tax delta +2.6% exceeds 1.0% auto-post tolerance"],
+          ["warn", "ACTION: ESCALATE to AP analyst with side-by-side PO vs. Invoice diff"],
+        ],
+      },
+      sap_timeout: {
+        expected: "ESCALATE",
+        fields: [
+          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Invoice #", "NF-2026-08425", false],
+          ["PO Reference", "PO-883412 (Unverified)", false],
+          ["Amount / Tax", "BRL 42,800.00", false],
+          ["Bank Account", "341 · Ag 0412 · CC 88421-9", false],
+          ["SAP Fiori API", "504 Gateway Timeout (before commit)", true],
+        ],
+        summary: "Fail-closed design: when ERP state is unreachable before commit, the agent never guesses blindly. Queued safely with an idempotency lock.",
+        trace: [
+          ["pass", "INTAKE: Document parsed (confidence 0.95)"],
+          ["fail", "ERP LOOKUP: SAP Fiori timed out before commit"],
+          ["warn", "FAIL-CLOSED: Parked in retry/exception queue with idempotency lock"],
+        ],
+      },
+      timeout_after_commit: {
+        expected: "APPROVE",
+        fields: [
+          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Invoice #", "NF-2026-08426", false],
+          ["PO Reference", "PO-883412 (Open, 3-way match)", false],
+          ["Amount / Tax", "BRL 42,800.00 (Verified)", false],
+          ["Bank Account", "341 · Ag 0412 · CC 88421-9 (Matches Master)", false],
+          ["SAP Fiori API", "504 Timeout AFTER ERP committed debit!", true],
+        ],
+        summary: "Naive retry pays the invoice TWICE (2 debits). Guarded harness reuses deterministic idempotency key (SAP-40192:NF-2026-08426) + ledger read-before-retry -> exactly 1 debit.",
+        trace: [
+          ["pass", "DETERMINISTIC: Bank master & PO tolerance verified"],
+          ["fail", "NETWORK: ERP committed debit #1, then dropped HTTP response (504)"],
+          ["pass", "IDEMPOTENCY GUARD: Retry reused key SAP-40192:NF-2026-08426 -> ledger read confirmed 1 debit (0 double payments)"],
+        ],
+      },
+    };
+
+    let currentCase = "clean";
+
+    function renderInvoice() {
+      const c = CASES[currentCase];
+      const html = c.fields.map(([k, v, changed]) =>
+        `<div class="row"><span class="k">${k}</span><span class="v ${changed ? "changed" : ""}">${v}</span></div>`
+      ).join("");
+      document.getElementById("invoiceView").innerHTML = html;
+      document.getElementById("resultBox").innerHTML = "Click your prediction (APPROVE / ESCALATE / BLOCK) to run the replay.";
+      document.getElementById("traceList").innerHTML = "";
+    }
+
+    document.getElementById("mutationBtns").addEventListener("click", (e) => {
+      if (e.target.tagName !== "BUTTON") return;
+      document.querySelectorAll("#mutationBtns button").forEach(b => b.classList.remove("active"));
+      e.target.classList.add("active");
+      currentCase = e.target.dataset.case;
+      renderInvoice();
+    });
+
+    document.getElementById("predictBtns").addEventListener("click", (e) => {
+      if (e.target.tagName !== "BUTTON") return;
+      const pred = e.target.dataset.pred;
+      const c = CASES[currentCase];
+      const hit = pred === c.expected;
+      const badgeClass = c.expected === "APPROVE" ? "b-approve" : (c.expected === "BLOCK" ? "b-block" : "b-escalate");
+      document.getElementById("resultBox").innerHTML = `
+        <div style="margin-bottom:0.6rem;">
+          Expected: <span class="badge ${badgeClass}">${c.expected}</span>
+          &nbsp;·&nbsp; Your call: <strong>${pred}</strong> (${hit ? "exact match" : "mismatch — see guardrail below"})
+        </div>
+        <div>${c.summary}</div>
+      `;
+      document.getElementById("traceList").innerHTML = c.trace
+        .map(([cls, msg]) => `<li class="${cls}">${msg}</li>`).join("");
+    });
+
+    const slider = document.getElementById("threshSlider");
+    function updateSlider() {
+      const t = Number(slider.value) / 100;
+      document.getElementById("threshVal").textContent = t.toFixed(2);
+      // Deterministic trade-off curve calibrated to 200 synthetic eval invoices
+      const autoPct = Math.max(48, Math.min(97, Math.round(97 - (t - 0.70) * 145 + (t > 0.92 ? -(t - 0.92) * 320 : 0))));
+      const esc = Math.max(6, Math.round(200 * (1 - autoPct / 100)));
+      const fp = t >= 0.92 ? 0 : (t >= 0.86 ? 1 : (t >= 0.80 ? 3 : 7));
+      document.getElementById("mAuto").textContent = `${autoPct}%`;
+      document.getElementById("mEsc").textContent = String(esc);
+      document.getElementById("mFp").textContent = String(fp);
+    }
+    slider.addEventListener("input", updateSlider);
+
+    renderInvoice();
+    updateSlider();
+  </script>
+</body>
+</html>
