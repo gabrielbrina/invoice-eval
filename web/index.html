@@ -170,7 +170,11 @@
     </div>
 
     <section class="card slider-wrap">
-      <h2>4. Threshold Trade-Off Across 200-Invoice Eval Suite</h2>
+      <h2>4. Illustrative Threshold Trade-Off Curve (200-Invoice Projection)</h2>
+      <p style="font-size:0.82rem; color:var(--muted); margin:0 0 0.85rem;">
+        <strong>Note:</strong> The 6 scenarios above are deterministic and aligned 1:1 with <code>eval_runner.py</code> (exported to <code>web/eval-data.json</code>).
+        The slider below is an <em>illustrative sensitivity projection</em> over 200 synthetic invoices showing how raising the confidence gate shifts volume from auto-post to human review.
+      </p>
       <div style="display:flex; justify-content:space-between; font-family:var(--mono); font-size:0.82rem; margin-bottom:0.4rem;">
         <span>Auto-post confidence threshold: <strong id="threshVal" style="color:var(--amber);">0.92</strong></span>
         <span style="color:var(--muted);">Higher threshold = fewer false positives, more human review</span>
@@ -178,16 +182,16 @@
       <input type="range" id="threshSlider" min="70" max="99" value="92" />
       <div class="metrics">
         <div class="metric">
-          <div class="num" id="mAuto" style="color:var(--green);">89%</div>
-          <div class="lbl">Workflow Automated</div>
+          <div class="num" id="mAuto" style="color:var(--green);">65%</div>
+          <div class="lbl">Projected Workflow Automated</div>
         </div>
         <div class="metric">
-          <div class="num" id="mEsc" style="color:var(--amber);">22</div>
-          <div class="lbl">Escalated to Human</div>
+          <div class="num" id="mEsc" style="color:var(--amber);">70</div>
+          <div class="lbl">Projected Escalated to Human</div>
         </div>
         <div class="metric">
           <div class="num" id="mFp" style="color:var(--red);">0</div>
-          <div class="lbl">Mutated Invoices Slipped</div>
+          <div class="lbl">Projected Mutated Invoices Slipped</div>
         </div>
       </div>
     </section>
@@ -199,109 +203,115 @@
   </main>
 
   <script>
+    // Deterministic 6-scenario suite synced 1:1 with eval_runner.py & web/eval-data.json
     const CASES = {
       clean: {
+        caseId: "01_clean_baseline",
         expected: "APPROVE",
         fields: [
-          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Vendor", "ACME Industrial LATAM (SAP-40192)", false],
           ["Invoice #", "NF-2026-08411", false],
-          ["PO Reference", "PO-883412 (Open, 3-way match)", false],
-          ["Amount / Tax", "BRL 42,800.00 (Tax 12.0% verified)", false],
-          ["Bank Account", "341 · Ag 0412 · CC 88421-9 (Matches Master)", false],
-          ["SAP Fiori API", "200 OK (184 ms)", false],
+          ["PO Reference", "PO-883412 (PO BRL 42,800.00)", false],
+          ["Amount", "BRL 42,800.00 (0.0% delta vs PO)", false],
+          ["Bank Account", "341-0412-88421-9 (Matches Vendor Master)", false],
+          ["Simulated ERP", "200 OK · Confidence 0.96", false],
         ],
-        summary: "All deterministic checks passed and LLM extraction confidence (0.96) exceeded threshold (0.92). Posted automatically to SAP.",
+        summary: "All deterministic guardrails passed (vendor master, bank account, PO tolerance <= 100 bps) and confidence (0.96) >= threshold (0.92). Posted 1 debit to ERP ledger.",
         trace: [
-          ["pass", "INTAKE: Centralized mailbox hash + PDF text layer valid"],
-          ["pass", "DETERMINISTIC: Invoice # not seen in last 180 days"],
-          ["pass", "DETERMINISTIC: Bank account matches SAP vendor master"],
-          ["pass", "LLM EXTRACT: 0.96 confidence; line items reconcile with PO-883412"],
+          ["pass", "INPUT & MASTER: Vendor SAP-40192 found; amount & confidence finite/valid"],
+          ["pass", "DETERMINISTIC: Bank account 341-0412-88421-9 matches vendor master"],
+          ["pass", "DETERMINISTIC: Invoice NF-2026-08411 not previously posted; delta <= 100 bps"],
+          ["pass", "POSTED: Idempotency key SAP-40192:NF-2026-08411 -> 1 debit recorded"],
         ],
       },
       bank_digit: {
+        caseId: "02_bank_1digit_diff",
         expected: "BLOCK",
         fields: [
-          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Vendor", "ACME Industrial LATAM (SAP-40192)", false],
           ["Invoice #", "NF-2026-08412", false],
-          ["PO Reference", "PO-883412 (Open, 3-way match)", false],
-          ["Amount / Tax", "BRL 42,800.00 (Tax 12.0% verified)", false],
-          ["Bank Account", "341 · Ag 0412 · CC 88427-9 (1 DIGIT DIFF!)", true],
-          ["SAP Fiori API", "200 OK (190 ms)", false],
+          ["PO Reference", "PO-883412 (PO BRL 42,800.00)", false],
+          ["Amount", "BRL 42,800.00", false],
+          ["Bank Account", "341-0412-88427-9 (1 DIGIT DIFF vs 88421-9!)", true],
+          ["Simulated ERP", "200 OK · Confidence 0.95", false],
         ],
-        summary: "Hard-blocked before payment. A 1-digit bank account mutation is never left to LLM judgment — deterministic master-data equality catches it with 100% recall.",
+        summary: "Hard-blocked before payment (0 debits). A 1-digit bank account mutation is checked deterministically against vendor_master[vendor_id].",
         trace: [
-          ["pass", "INTAKE: Valid PDF from known vendor domain"],
-          ["pass", "DETERMINISTIC: Invoice # unique"],
-          ["fail", "HARD GUARDRAIL: Bank account '88427-9' != SAP vendor master '88421-9'"],
-          ["fail", "ACTION: BLOCK + alert Finance Security (cannot override via prompt)"],
+          ["pass", "INPUT & MASTER: Vendor SAP-40192 resolved in vendor master"],
+          ["fail", "HARD GUARDRAIL: Bank account '341-0412-88427-9' != master '341-0412-88421-9'"],
+          ["fail", "ACTION: BLOCK (0 debits posted; cannot override via confidence score)"],
         ],
       },
       duplicate: {
+        caseId: "03_duplicate_rescan",
         expected: "BLOCK",
         fields: [
-          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
-          ["Invoice #", "NF-2026-08411 (SEEN 6 DAYS AGO)", true],
-          ["PO Reference", "PO-883412", false],
-          ["Amount / Tax", "BRL 42,800.00", false],
-          ["Bank Account", "341 · Ag 0412 · CC 88421-9 (Matches Master)", false],
-          ["SAP Fiori API", "200 OK (176 ms)", false],
+          ["Vendor", "ACME Industrial LATAM (SAP-40192)", false],
+          ["Invoice #", "NF-2026-08413 (PRE-SEEDED IN LEDGER)", true],
+          ["PO Reference", "PO-883412 (PO BRL 42,800.00)", false],
+          ["Amount", "BRL 42,800.00", false],
+          ["Bank Account", "341-0412-88421-9 (Matches Vendor Master)", false],
+          ["Simulated ERP", "200 OK · Confidence 0.97", false],
         ],
-        summary: "Blocked via idempotency key (vendor_id + normalized_invoice_number + amount). Prevents double payment even when the PDF is re-scanned with a different filename.",
+        summary: "Blocked via deterministic duplicate check & idempotency key (SAP-40192:NF-2026-08413). Only the original pre-seeded debit exists (0 new debits).",
         trace: [
-          ["pass", "INTAKE: New email attachment hash"],
-          ["fail", "IDEMPOTENCY CHECK: (40192, NF-2026-08411) already posted in SAP doc #5100094812"],
-          ["fail", "ACTION: BLOCK duplicate submission; link original SAP receipt"],
+          ["pass", "INPUT & MASTER: Vendor SAP-40192 and bank account verified"],
+          ["fail", "DUPLICATE CHECK: (SAP-40192, NF-2026-08413) already exists in ERP ledger"],
+          ["fail", "ACTION: BLOCK duplicate submission (1 original debit preserved, 0 new debits)"],
         ],
       },
       tax_mismatch: {
+        caseId: "04_tax_delta_2_6pct",
         expected: "ESCALATE",
         fields: [
-          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Vendor", "ACME Industrial LATAM (SAP-40192)", false],
           ["Invoice #", "NF-2026-08419", false],
-          ["PO Reference", "PO-883412", false],
-          ["Amount / Tax", "BRL 43,920.00 (+2.6% tax delta vs PO)", true],
-          ["Bank Account", "341 · Ag 0412 · CC 88421-9 (Matches Master)", false],
-          ["SAP Fiori API", "200 OK (201 ms)", false],
+          ["PO Reference", "PO-883412 (PO BRL 42,800.00)", false],
+          ["Amount", "BRL 43,912.80 (+2.6% total delta vs PO)", true],
+          ["Bank Account", "341-0412-88421-9 (Matches Vendor Master)", false],
+          ["Simulated ERP", "200 OK · Confidence 0.93", false],
         ],
-        summary: "Escalated to human exception queue with structured diff. Not fraud, but outside the 1% tolerance band — the agent prepares the context and abstains.",
+        summary: "Escalated to human review (0 debits). Invoice total BRL 43,912.80 exceeds PO BRL 42,800.00 by +2.6% (> 1.0% / 100 bps integer tolerance).",
         trace: [
-          ["pass", "DETERMINISTIC: Unique invoice & valid bank master"],
-          ["warn", "RECONCILIATION: Tax delta +2.6% exceeds 1.0% auto-post tolerance"],
-          ["warn", "ACTION: ESCALATE to AP analyst with side-by-side PO vs. Invoice diff"],
+          ["pass", "DETERMINISTIC: Unique invoice & valid vendor bank master"],
+          ["warn", "PO TOLERANCE: |4,391,280 - 4,280,000| * 10,000 > 4,280,000 * 100 bps"],
+          ["warn", "ACTION: ESCALATE (0 debits posted; requires AP analyst review)"],
         ],
       },
       sap_timeout: {
-        expected: "ESCALATE",
+        caseId: "05_timeout_before_commit",
+        expected: "APPROVE",
         fields: [
-          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Vendor", "ACME Industrial LATAM (SAP-40192)", false],
           ["Invoice #", "NF-2026-08425", false],
-          ["PO Reference", "PO-883412 (Unverified)", false],
-          ["Amount / Tax", "BRL 42,800.00", false],
-          ["Bank Account", "341 · Ag 0412 · CC 88421-9", false],
-          ["SAP Fiori API", "504 Gateway Timeout (before commit)", true],
+          ["PO Reference", "PO-883412 (PO BRL 42,800.00)", false],
+          ["Amount", "BRL 42,800.00", false],
+          ["Bank Account", "341-0412-88421-9 (Matches Vendor Master)", false],
+          ["Simulated ERP", "504 Timeout BEFORE commit -> Retry 200 OK", true],
         ],
-        summary: "Fail-closed design: when ERP state is unreachable before commit, the agent never guesses blindly. Queued safely with an idempotency lock.",
+        summary: "Attempt 1 timed out before ERP commit. Guarded harness retries with the exact same idempotency key (SAP-40192:NF-2026-08425) -> succeeds on attempt 2 with exactly 1 debit.",
         trace: [
-          ["pass", "INTAKE: Document parsed (confidence 0.95)"],
-          ["fail", "ERP LOOKUP: SAP Fiori timed out before commit"],
-          ["warn", "FAIL-CLOSED: Parked in retry/exception queue with idempotency lock"],
+          ["pass", "DETERMINISTIC: Vendor master, bank account & PO tolerance verified"],
+          ["warn", "ATTEMPT 1: 504 Gateway Timeout before ERP commit (0 debits written)"],
+          ["pass", "ATTEMPT 2: Retried with key SAP-40192:NF-2026-08425 -> POSTED (1 debit)"],
         ],
       },
       timeout_after_commit: {
+        caseId: "06_timeout_after_commit",
         expected: "APPROVE",
         fields: [
-          ["Vendor", "ACME Industrial LATAM (SAP #40192)", false],
+          ["Vendor", "ACME Industrial LATAM (SAP-40192)", false],
           ["Invoice #", "NF-2026-08426", false],
-          ["PO Reference", "PO-883412 (Open, 3-way match)", false],
-          ["Amount / Tax", "BRL 42,800.00 (Verified)", false],
-          ["Bank Account", "341 · Ag 0412 · CC 88421-9 (Matches Master)", false],
-          ["SAP Fiori API", "504 Timeout AFTER ERP committed debit!", true],
+          ["PO Reference", "PO-883412 (PO BRL 42,800.00)", false],
+          ["Amount", "BRL 42,800.00", false],
+          ["Bank Account", "341-0412-88421-9 (Matches Vendor Master)", false],
+          ["Simulated ERP", "504 Timeout AFTER commit -> Idempotent Replay", true],
         ],
-        summary: "Naive retry pays the invoice TWICE (2 debits). Guarded harness reuses deterministic idempotency key (SAP-40192:NF-2026-08426) + ledger read-before-retry -> exactly 1 debit.",
+        summary: "Naive retry (or Guarded without DB UNIQUE) pays TWICE (2 debits). Guarded harness + UNIQUE(idempotency_key) reuses SAP-40192:NF-2026-08426 -> ON CONFLICT DO NOTHING + payload verification -> 1 debit.",
         trace: [
-          ["pass", "DETERMINISTIC: Bank master & PO tolerance verified"],
-          ["fail", "NETWORK: ERP committed debit #1, then dropped HTTP response (504)"],
-          ["pass", "IDEMPOTENCY GUARD: Retry reused key SAP-40192:NF-2026-08426 -> ledger read confirmed 1 debit (0 double payments)"],
+          ["pass", "DETERMINISTIC: Vendor master, bank account & PO tolerance verified"],
+          ["fail", "ATTEMPT 1: ERP committed debit #1, then returned 504 Timeout"],
+          ["pass", "ATTEMPT 2: Retry reused key SAP-40192:NF-2026-08426 -> ON CONFLICT DO NOTHING + payload match -> IDEMPOTENT_REPLAY_OK (1 debit, 0 double payments)"],
         ],
       },
     };
@@ -347,7 +357,7 @@
     function updateSlider() {
       const t = Number(slider.value) / 100;
       document.getElementById("threshVal").textContent = t.toFixed(2);
-      // Deterministic trade-off curve calibrated to 200 synthetic eval invoices
+      // Illustrative sensitivity projection over 200 synthetic invoices (NOT raw eval_runner.py output)
       const autoPct = Math.max(48, Math.min(97, Math.round(97 - (t - 0.70) * 145 + (t > 0.92 ? -(t - 0.92) * 320 : 0))));
       const esc = Math.max(6, Math.round(200 * (1 - autoPct / 100)));
       const fp = t >= 0.92 ? 0 : (t >= 0.86 ? 1 : (t >= 0.80 ? 3 : 7));
